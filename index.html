@@ -257,6 +257,11 @@
   .sun-badge.nonotes { background: #fff3e0; color: #e65100; }
   .sun-badge.missing { background: #ffebee; color: #b71c1c; }
   .sun-today { background: #e0f2f1; }
+  .sun-past { background: #fafafa; }
+  .sun-past .sun-date .d1, .sun-past .sun-cel { color: #666; }
+  .sun-sep { padding: 8px 20px 6px; font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: #00838F; background: #f1f8f8; border-bottom: 1px solid #e0eded; }
+  .sun-more { display: block; width: calc(100% - 40px); margin: 6px 20px 10px; padding: 11px; border: 1px solid #b2d8da; border-radius: 8px; background: #fff; color: #00838F; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .sun-more:hover { background: #f1f8f8; }
 </style>
 </head>
 <body>
@@ -293,7 +298,7 @@
   </select>
   <input type="file" id="dbFile" accept="*/*" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" onchange="importDB(event)">
   <label for="dbFile" class="btn btn-import" style="cursor:pointer;user-select:none">⬆ Importar BD</label>
-  <button class="btn btn-sundays" onclick="openSundays()">📅 Próximos domingos</button>
+  <button class="btn btn-sundays" onclick="openSundays()">📅 Domingos</button>
   <button class="btn btn-clear" onclick="clearFilters()">✕ Limpiar</button>
 </div>
 
@@ -315,7 +320,7 @@
     <div class="m-pinned" id="mPinned"></div>
     <div class="modal-body" id="mBody"></div>
     <div class="scroll-ctrl" id="scrollCtrl">
-      <button class="sc-btn sc-speed" id="scSpeed" onclick="cycleSpeed()">1x</button>
+      <button class="sc-btn sc-speed" id="scSpeed" onclick="cycleSpeed()" title="Velocidad de avance" aria-label="Velocidad de avance">2/5</button>
       <button class="sc-btn sc-play" id="scPlay" onclick="togglePlay()">▶</button>
     </div>
   </div>
@@ -336,7 +341,7 @@
 <!-- Próximos domingos modal -->
 <div class="export-modal" id="sundaysModal" onclick="if(event.target===this)this.classList.remove('open')">
   <div class="export-box">
-    <h3>📅 Próximos domingos y fiestas</h3>
+    <h3>📅 Domingos y fiestas</h3>
     <div id="sundaysList" class="sundays-list"></div>
     <div class="foot">
       <button class="btn btn-cancel" onclick="document.getElementById('sundaysModal').classList.remove('open')">Cerrar</button>
@@ -743,9 +748,11 @@ function layoutChordSheet(retries){
 window.addEventListener('resize', () => { layoutChordSheet(); });
 
 // ─── AUTO-SCROLL ─────────────────────────────────────────────────────────────
-const SCROLL_SPEEDS = [18, 36, 72]; // px por segundo (1x, 2x, 3x)
-let scSpeedIdx = parseInt(localStorage.getItem('salmScrollSpd'),10) || 0;
-if(scSpeedIdx<0 || scSpeedIdx>2) scSpeedIdx = 0;
+// px por segundo, de más lento a más rápido. Medido con los audios de la app: un salmo
+// cantado necesita unos 4,5 px/s en el móvil, por eso se empieza en la 2.
+const SCROLL_SPEEDS = [3, 5, 7, 10, 18];
+let scSpeedIdx = parseInt(localStorage.getItem('salmScrollVel'),10);
+if(!(scSpeedIdx>=0 && scSpeedIdx<SCROLL_SPEEDS.length)) scSpeedIdx = 1;
 let scPlaying = false, scRafId = null, scPos = 0, scLastT = 0;
 
 // ─── AUDIO · GOOGLE DRIVE ────────────────────────────────────────────────────
@@ -802,14 +809,14 @@ function stopAudio(){
 
 function scBody(){ return document.getElementById('mBody'); }
 function updateScUI(){
-  document.getElementById('scSpeed').textContent = (scSpeedIdx+1)+'x';
+  document.getElementById('scSpeed').textContent = (scSpeedIdx+1)+'/'+SCROLL_SPEEDS.length;
   const b = document.getElementById('scPlay');
   b.textContent = scPlaying ? '⏸' : '▶';
   b.classList.toggle('playing', scPlaying);
 }
 function cycleSpeed(){
   scSpeedIdx = (scSpeedIdx+1) % SCROLL_SPEEDS.length;
-  localStorage.setItem('salmScrollSpd', scSpeedIdx);
+  localStorage.setItem('salmScrollVel', scSpeedIdx);
   updateScUI();
 }
 function togglePlay(){
@@ -1814,11 +1821,30 @@ function findSalmoFor(cel){
 }
 
 const MESES_ES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const SUN_PASO = 4;      // domingos anteriores que se añaden con cada pulsación
+let sunAtras = 0;        // cuántos domingos anteriores se están mostrando
 function openSundays(){
+  sunAtras = 0;
+  renderSundays();
+  document.getElementById('sundaysModal').classList.add('open');
+  document.getElementById('sundaysList').scrollTop = 0;
+}
+function masAnteriores(){
+  const list = document.getElementById('sundaysList');
+  const antes = sunAtras;
+  sunAtras += SUN_PASO;
+  renderSundays();
+  // Deja a la vista los que se acaban de añadir, justo encima de los que ya estaban
+  const ref = list.querySelector('[data-sun="'+(-antes)+'"]');
+  if(ref) list.scrollTop = Math.max(0, ref.offsetTop - list.offsetTop + ref.offsetHeight - list.clientHeight);
+}
+function renderSundays(){
   const hoy = new Date(); hoy.setHours(12,0,0,0);
   let d = addDays(hoy, (7 - hoy.getDay()) % 7); // hoy si es domingo, si no el próximo
-  const rows = [];
-  for(let i=0;i<8;i++){
+  const rows = [`<button type="button" class="sun-more" onclick="masAnteriores()">▲ Ver ${sunAtras?'más ':''}domingos anteriores</button>`];
+  for(let i=-sunAtras;i<8;i++){
+    if(sunAtras && i===-sunAtras) rows.push('<div class="sun-sep">Anteriores</div>');
+    if(sunAtras && i===0) rows.push('<div class="sun-sep">Próximos</div>');
     const sun = addDays(d, i*7);
     const cel = celebrationFor(sun);
     const s = findSalmoFor(cel);
@@ -1827,7 +1853,7 @@ function openSundays(){
     if(!s){ badge='No en la BD'; cls='missing'; onclick=''; }
     else if(!hasChords(s)){ badge='Sin acordes'; cls='nonotes'; onclick=`onclick="openSundayEntry(${s.id})"`; }
     else { badge='♪ Salmo '+s.numero; cls='ok'; onclick=`onclick="openSundayEntry(${s.id})"`; }
-    rows.push(`<div class="sun-row ${s?'':'disabled'} ${esHoy?'sun-today':''}" ${onclick}>
+    rows.push(`<div class="sun-row ${s?'':'disabled'} ${esHoy?'sun-today':''} ${i<0?'sun-past':''}" data-sun="${i}" ${onclick}>
       <div class="sun-date">
         <div class="d1">${sun.getDate()} ${MESES_ES[sun.getMonth()]}</div>
         <div class="d2">${esHoy?'HOY':sun.getFullYear()}</div>
@@ -1840,7 +1866,6 @@ function openSundays(){
     </div>`);
   }
   document.getElementById('sundaysList').innerHTML = rows.join('');
-  document.getElementById('sundaysModal').classList.add('open');
 }
 function openSundayEntry(id){
   document.getElementById('sundaysModal').classList.remove('open');
